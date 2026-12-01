@@ -34,6 +34,10 @@ def chestnut_present() -> bool:
       pass
   return False
 
+def wait_for_chestnut(timeout: float = 10.) -> None:
+  # no chestnut (external GPU) support on the comma three
+  return
+
 def chestnut_compiled() -> bool:
   path = modeld_pkl_path(chestnut=True)
   return (path.is_file() or Path(get_manifest_path(path)).is_file()) and all(

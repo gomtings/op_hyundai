@@ -91,3 +91,8 @@ def set_usb_state(device_state, devices: list[dict]) -> None:
       chestnut_present = True
 
   device_state.chestnutPresent = chestnut_present
+
+
+def cable_connected() -> bool:
+  # chestnut cable detection is not supported on the comma three
+  return False
