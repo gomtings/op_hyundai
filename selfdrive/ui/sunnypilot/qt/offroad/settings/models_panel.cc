@@ -147,6 +147,17 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   });
   delay_control->showDescription();
   list->addItem(delay_control);
+
+  // Camera offset: virtually shifts the camera perspective (meters, stored as a float; UI steps are 1 cm)
+  camera_offset_control = new OptionControlSP("CameraOffset", tr("Adjust Camera Offset"),
+                                              tr("Virtually shift camera's perspective to move model's center to Left (+ values) or Right (- values)."),
+                                              "", {-35, 35}, 1, false, nullptr, true, false);
+  connect(camera_offset_control, &OptionControlSP::updateLabels, [=]() {
+    float value = QString::fromStdString(params.get("CameraOffset")).toFloat();
+    camera_offset_control->setLabel(QString::number(value, 'f', 2) + " m");
+  });
+  camera_offset_control->showDescription();
+  list->addItem(camera_offset_control);
 }
 
 QProgressBar* ModelsPanel::createProgressBar(QWidget *parent) {
@@ -466,6 +477,11 @@ void ModelsPanel::updateLabels() {
   if (delay_control->isVisible()) {
     float value = QString::fromStdString(params.get("LagdToggleDelay")).toFloat();
     delay_control->setLabel(QString::number(value, 'f', 2) + "s");
+  }
+
+  {
+    float value = QString::fromStdString(params.get("CameraOffset")).toFloat();
+    camera_offset_control->setLabel(QString::number(value, 'f', 2) + " m");
   }
 
   // Update lane turn desire label and visibility

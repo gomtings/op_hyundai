@@ -500,7 +500,7 @@ private:
 
   int getParamValueScaled() {
     const auto param_value = QString::fromStdString(params.get(key));
-    return static_cast<int>(param_value.toFloat() * 100);
+    return qRound(param_value.toFloat() * 100);  // not truncation: 0.29f * 100 can land on 28.999998
   }
 
   void setParamValueScaled(const int new_value) {
