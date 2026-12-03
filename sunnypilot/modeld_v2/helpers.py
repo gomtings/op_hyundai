@@ -209,6 +209,13 @@ def _write_cache(path: str, jits: dict, device_map: dict | None, extra: str = ""
 
 def _dtype(text: str):
   from tinygrad.dtype import dtypes
+  # artifacts compiled on another tinygrad revision can record short names (dtypes.f32); map them to this revision's names
+  name = text.rsplit(".", 1)[-1]
+  if text.startswith("dtypes.") and not hasattr(dtypes, name):
+    aliases = {"f16": "float16", "bf16": "bfloat16", "f32": "float32", "f64": "float64", "i8": "int8", "u8": "uint8", "i16": "int16",
+               "u16": "uint16", "i32": "int32", "u32": "uint32", "i64": "int64", "u64": "uint64"}
+    if name in aliases:
+      text = f"dtypes.{aliases[name]}"
   return eval(text, {"__builtins__": {}}, {"dtypes": dtypes})
 
 
