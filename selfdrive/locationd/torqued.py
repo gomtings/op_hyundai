@@ -184,7 +184,7 @@ class TorqueEstimator(ParameterEstimator, TorqueEstimatorExt):
     elif which == "liveCalibration":
       self.calibrator.feed_live_calib(msg)
     elif which == "liveDelay":
-      self.lag = get_lat_delay(self.params, msg.lateralDelay)
+      self.lag = get_lat_delay(self.params, msg.lateralDelay, apply_ratio=False)  # torque learning needs the real delay, not the scaled one
     # calculate lateral accel from past steering torque
     elif which == "livePose":
       if len(self.raw_points['steer_torque']) == self.hist_len:

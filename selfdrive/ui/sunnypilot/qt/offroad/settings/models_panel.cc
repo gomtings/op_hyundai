@@ -148,6 +148,18 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   delay_control->showDescription();
   list->addItem(delay_control);
 
+  // Delay ratio: scales the learned steer delay (Live Learning on). 1.00 = learned value as is
+  delay_ratio_control = new OptionControlSP("LagdDelayRatio", tr("Adjust Learned Delay Ratio"),
+                                            tr("Scale the learned steering delay used by the model and steering control when Live Learning Steer Delay is on."
+                                               "\n1.00 uses the learned value as is. Lower values start steering later (never below 0.15s)."),
+                                            "", {70, 110}, 1, false, nullptr, true, false);
+  connect(delay_ratio_control, &OptionControlSP::updateLabels, [=]() {
+    float value = QString::fromStdString(params.get("LagdDelayRatio")).toFloat();
+    delay_ratio_control->setLabel("x" + QString::number(value, 'f', 2));
+  });
+  delay_ratio_control->showDescription();
+  list->addItem(delay_ratio_control);
+
   // Camera offset: virtually shifts the camera perspective (meters, stored as a float; UI steps are 1 cm)
   camera_offset_control = new OptionControlSP("CameraOffset", tr("Adjust Camera Offset"),
                                               tr("Virtually shift camera's perspective to move model's center to Left (+ values) or Right (- values)."),
@@ -477,6 +489,11 @@ void ModelsPanel::updateLabels() {
   if (delay_control->isVisible()) {
     float value = QString::fromStdString(params.get("LagdToggleDelay")).toFloat();
     delay_control->setLabel(QString::number(value, 'f', 2) + "s");
+  }
+
+  {
+    float value = QString::fromStdString(params.get("LagdDelayRatio")).toFloat();
+    delay_ratio_control->setLabel("x" + QString::number(value, 'f', 2));
   }
 
   {
