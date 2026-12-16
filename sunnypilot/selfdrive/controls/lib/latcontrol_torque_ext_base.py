@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from openpilot.common.pid import PIDController
+from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -61,7 +62,9 @@ class LatControlTorqueExtBase:
     self.torque_from_lateral_accel_in_torque_space = CI.torque_from_lateral_accel_in_torque_space()
 
     self._ff = 0.0
-    self._pid = PIDController(KP, KI, k_f=1.0)
+    # own PID in torque space (the main PID works in lateral acceleration space with much higher low-speed gains)
+    self._pid = PIDController(KP, KI, k_f=1.0, pos_limit=lac_torque.steer_max, neg_limit=-lac_torque.steer_max,
+                              rate=1 / getattr(lac_torque, 'dt', DT_CTRL))
     self._pid_log = None
     self._setpoint = 0.0
     self._measurement = 0.0
