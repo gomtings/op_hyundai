@@ -8,6 +8,7 @@ See the LICENSE.md file in the root directory for more details.
 from cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.sunnypilot.selfdrive.controls.lib.dec.dec import DynamicExperimentalController
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_hold import StopHold
 from openpilot.sunnypilot.models.helpers import get_active_bundle
 
 DecState = custom.LongitudinalPlanSP.DynamicExperimentalControl.DynamicExperimentalControlState
@@ -17,6 +18,16 @@ class LongitudinalPlannerSP:
   def __init__(self, CP: structs.CarParams, mpc):
     self.dec = DynamicExperimentalController(CP, mpc)
     self.generation = int(model_bundle.generation) if (model_bundle := get_active_bundle()) else None
+    self.stop_hold = StopHold()
+
+  # LongitudinalPlanner assigns this every frame: a release shorter than the debounce keeps the stop
+  @property
+  def output_should_stop(self) -> bool:
+    return self.stop_hold.should_stop
+
+  @output_should_stop.setter
+  def output_should_stop(self, should_stop: bool) -> None:
+    self.stop_hold.update(should_stop)
 
   @property
   def mlsim(self) -> bool:
