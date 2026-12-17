@@ -19,6 +19,9 @@ class ControlsExt:
     self.CP = CP
     self.params = params
     self.blinker_pause_lateral = BlinkerPauseLateral()
+    self.lat_active = False
+    self._lead_frame = -1
+    self._leads: tuple[dict, dict] = ({}, {})
     self.param_store = ParamStore(self.CP)
     self.get_params_sp()
 
@@ -58,6 +61,10 @@ class ControlsExt:
     self.blinker_pause_lateral.get_params()
 
   def get_lat_active(self, sm: messaging.SubMaster) -> bool:
+    self.lat_active = self._get_lat_active(sm)
+    return self.lat_active
+
+  def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
     if self.blinker_pause_lateral.update(sm['carState']):
       return False
 
@@ -89,17 +96,16 @@ class ControlsExt:
     }
 
   def state_control_ext(self, sm: messaging.SubMaster) -> custom.CarControlSP:
-    CC_SP = custom.CarControlSP.new_message()
+    if sm.recv_frame['radarState'] != self._lead_frame:
+      self._lead_frame = sm.recv_frame['radarState']
+      self._leads = (self.get_lead_data(sm['radarState'].leadOne), self.get_lead_data(sm['radarState'].leadTwo))
 
-    CC_SP.leadOne = self.get_lead_data(sm['radarState'].leadOne)
-    CC_SP.leadTwo = self.get_lead_data(sm['radarState'].leadTwo)
-
-    # MADS state
-    CC_SP.mads = sm['selfdriveStateSP'].mads
-
-    CC_SP.params = self.param_store.param_list
-
-    return CC_SP
+    return custom.CarControlSP.new_message(
+      leadOne=self._leads[0],
+      leadTwo=self._leads[1],
+      mads=sm['selfdriveStateSP'].mads,
+      params=self.param_store.param_list,
+    )
 
   @staticmethod
   def publish_ext(CC_SP: custom.CarControlSP, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
