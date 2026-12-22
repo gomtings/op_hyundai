@@ -11,7 +11,7 @@ import numpy as np
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 
-MAX_CAMERA_OFFSET = 0.35  # m, the settings' range
+MAX_CAMERA_OFFSET = 1.0  # m, the settings' range (upstream: 0.35; widened here to test large mount offsets)
 
 
 class CameraOffsetHelper:

@@ -163,7 +163,7 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   // Camera offset: virtually shifts the camera perspective (meters, stored as a float; UI steps are 1 cm)
   camera_offset_control = new OptionControlSP("CameraOffset", tr("Adjust Camera Offset"),
                                               tr("Virtually shift camera's perspective to move model's center to Left (+ values) or Right (- values)."),
-                                              "", {-35, 35}, 1, false, nullptr, true, false);
+                                              "", {-100, 100}, 1, false, nullptr, true, false);
   connect(camera_offset_control, &OptionControlSP::updateLabels, [=]() {
     float value = QString::fromStdString(params.get("CameraOffset")).toFloat();
     camera_offset_control->setLabel(QString::number(value, 'f', 2) + " m");
