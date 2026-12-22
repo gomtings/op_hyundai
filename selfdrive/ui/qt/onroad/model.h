@@ -58,6 +58,10 @@ protected:
   float lane_line_probs[4] = {};
   float road_edge_stds[2] = {};
   float path_offset_z = 1.22f;
+  // CameraOffset (m, right = -): modeld shears its input by it, so model outputs are shifted by -offset.
+  // Add it back when drawing so lane lines land on the road paint (same as upstream's model_renderer.py).
+  float camera_offset = 0.0f;
+  int camera_offset_frame = 0;
   QPolygonF track_vertices;
   QPolygonF lane_line_vertices[4] = {};
   QPolygonF road_edge_vertices[2] = {};

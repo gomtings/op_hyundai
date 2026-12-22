@@ -1,5 +1,8 @@
 #include "selfdrive/ui/qt/onroad/model.h"
 
+#include <cmath>
+#include <string>
+
 void ModelRenderer::draw(QPainter &painter, const QRect &surface_rect) {
   auto *s = uiState();
   auto &sm = *(s->sm);
@@ -13,6 +16,14 @@ void ModelRenderer::draw(QPainter &painter, const QRect &surface_rect) {
   experimental_mode = sm["selfdriveState"].getSelfdriveState().getExperimentalMode();
   longitudinal_control = sm["carParams"].getCarParams().getOpenpilotLongitudinalControl();
   path_offset_z = sm["liveCalibration"].getLiveCalibration().getHeight()[0];
+  if (camera_offset_frame++ % UI_FREQ == 0) {  // about once a second, like modeld's 60-frame reload
+    try {
+      const float offset = std::stof(Params().get("CameraOffset"));
+      camera_offset = std::isfinite(offset) ? offset : 0.0f;
+    } catch (...) {
+      camera_offset = 0.0f;
+    }
+  }
 
   painter.save();
 
@@ -44,7 +55,7 @@ void ModelRenderer::update_leads(const cereal::RadarState::Reader &radar_state, 
     const auto &lead_data = (i == 0) ? radar_state.getLeadOne() : radar_state.getLeadTwo();
     if (lead_data.getStatus()) {
       float z = line.getZ()[get_path_length_idx(line, lead_data.getDRel())];
-      mapToScreen(lead_data.getDRel(), -lead_data.getYRel(), z + path_offset_z, &lead_vertices[i]);
+      mapToScreen(lead_data.getDRel(), -lead_data.getYRel() + camera_offset, z + path_offset_z, &lead_vertices[i]);
     }
   }
 }
@@ -391,8 +402,9 @@ void ModelRenderer::mapLineToPolygon(const cereal::XYZTData::Reader &line, float
     // highly negative x positions  are drawn above the frame and cause flickering, clip to zy plane of camera
     if (line_x[i] < 0) continue;
 
-    bool l = mapToScreen(line_x[i], line_y[i] - y_off, line_z[i] + z_off, &left);
-    bool r = mapToScreen(line_x[i], line_y[i] + y_off, line_z[i] + z_off, &right);
+    const float y = line_y[i] + camera_offset;
+    bool l = mapToScreen(line_x[i], y - y_off, line_z[i] + z_off, &left);
+    bool r = mapToScreen(line_x[i], y + y_off, line_z[i] + z_off, &right);
     if (l && r) {
       // For wider lines the drawn polygon will "invert" when going over a hill and cause artifacts
       if (!allow_invert && pvd->size() && left.y() > pvd->back().y()) {
