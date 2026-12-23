@@ -18,7 +18,10 @@ void ModelRenderer::draw(QPainter &painter, const QRect &surface_rect) {
   path_offset_z = sm["liveCalibration"].getLiveCalibration().getHeight()[0];
   if (camera_offset_frame++ % UI_FREQ == 0) {  // about once a second, like modeld's 60-frame reload
     try {
-      const float offset = std::stof(Params().get("CameraOffset"));
+      Params p;
+      // with Auto Camera Offset on, modeld applies the learned offset (saved about every 10 s)
+      const std::string learned = p.getBool("CameraOffsetAuto") ? p.get("CameraOffsetLearned") : "";
+      const float offset = std::stof(learned.empty() ? p.get("CameraOffset") : learned);
       camera_offset = std::isfinite(offset) ? offset : 0.0f;
     } catch (...) {
       camera_offset = 0.0f;

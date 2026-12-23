@@ -8,8 +8,10 @@ import time
 
 import numpy as np
 
+import cereal.messaging as messaging
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
+from openpilot.sunnypilot.modeld_v2.camera_offset_auto import CameraOffsetAuto
 
 MAX_CAMERA_OFFSET = 1.0  # m, the settings' range (upstream: 0.35; widened here to test large mount offsets)
 
@@ -20,6 +22,11 @@ class CameraOffsetHelper:
     self.actual_camera_offset = 0.0
     self._initialized = False
     self._last_log = 0.0
+    self.auto: CameraOffsetAuto | None = None
+    self._sm_model = None
+    self._last_model_t = 0.0
+    self._last_save = 0.0
+    self._saved = (None, None)
 
   @staticmethod
   def get_v_horizon(intrinsics, rpy_calib):
@@ -41,15 +48,73 @@ class CameraOffsetHelper:
   def set_offset(self, offset):
     self.camera_offset = offset
 
+  @staticmethod
+  def _finite(value, fallback):
+    try:
+      value = float(value)
+    except (TypeError, ValueError):
+      return fallback
+    return value if np.isfinite(value) else fallback
+
   def load_offset(self, params):
     offset = params.get("CameraOffset", return_default=True)
     if offset is None or not np.isfinite(offset) or abs(offset) > MAX_CAMERA_OFFSET + 1e-6:  # older sunnypilot stored whole centimeters
       offset = 0.0
       params.put("CameraOffset", offset)
+
+    if params.get_bool("CameraOffsetAuto"):
+      if self.auto is None:
+        # continue from the last learned offset, else from the manual one
+        learned = self._finite(params.get("CameraOffsetLearned"), offset)
+        target = self._finite(params.get("CameraOffsetTarget", return_default=True), 0.2)
+        self.auto = CameraOffsetAuto(learned, target)
+        self._saved = (self.auto.offset, self.auto.target)
+        cloudlog.info(f"camera_offset auto on: start offset={self.auto.offset:.3f} target={self.auto.target:.3f}")
+      offset = self.auto.offset
+    elif self.auto is not None:
+      self._save_auto(params, force=True)
+      self.auto = None
+      cloudlog.info("camera_offset auto off")
+
     self.set_offset(offset)
     if not self._initialized:
       self.actual_camera_offset = self.camera_offset
       self._initialized = True
+
+  def _save_auto(self, params, force=False):
+    now = time.monotonic()
+    if self.auto is None or (not force and now - self._last_save < 10.0):
+      return
+    self._last_save = now
+    state = (round(self.auto.offset, 3), round(self.auto.target, 3))
+    if force or state != self._saved:
+      params.put("CameraOffsetLearned", state[0])
+      params.put("CameraOffsetTarget", state[1])
+      self._saved = state
+
+  def step(self, sm, params):
+    """Call every modeld frame (after sm.update). Runs the automatic offset when CameraOffsetAuto is on.
+    sm must hold carState and carControl; the model's own modelV2 is read here."""
+    if self.auto is None:
+      return
+    if self._sm_model is None:
+      self._sm_model = messaging.SubMaster(['modelV2'])
+    self._sm_model.update(0)
+    if not self._sm_model.updated['modelV2']:
+      return
+
+    now = time.monotonic()
+    dt = now - self._last_model_t if self._last_model_t else 0.0
+    self._last_model_t = now
+    model, cs = self._sm_model['modelV2'], sm['carState']
+    lines, probs = model.laneLines, model.laneLineProbs
+    if len(lines) != 4 or len(probs) != 4 or len(lines[1].y) == 0 or len(lines[2].y) == 0:
+      return
+    self.auto.update(dt, self.actual_camera_offset, lines[1].y[0], lines[2].y[0], probs[1], probs[2],
+                     cs.vEgo, sm['carControl'].latActive, cs.steeringAngleDeg, cs.leftBlinker or cs.rightBlinker,
+                     str(model.meta.laneChangeState) != 'off', cs.steeringTorque, cs.steeringPressed)
+    self.set_offset(self.auto.offset)
+    self._save_auto(params)
 
   def update(self, model_transform_main, model_transform_extra, sm, main_wide_camera, intrinsics_extra=None):
     self.actual_camera_offset = (0.9 * self.actual_camera_offset) + (0.1 * self.camera_offset)
@@ -69,6 +134,11 @@ class CameraOffsetHelper:
     now = time.monotonic()
     if now - self._last_log > 10.0:  # a line every 10 s to check that the offset reaches the warp (grep camera_offset in swaglog)
       self._last_log = now
+      auto = ""
+      if self.auto is not None:
+        pos = f"{self.auto.position:.3f}" if self.auto.position is not None else "none"
+        auto = (f" auto position={pos} target={self.auto.target:.3f} torque={self.auto.torque:.1f} "
+                f"valid={int(self.auto.valid)} valid_time={self.auto.valid_time:.0f}")
       cloudlog.info(f"camera_offset param={self.camera_offset:.3f} actual={self.actual_camera_offset:.3f} height={height:.2f} "
-                    f"v_horizon={v_horizon_main:.1f} wide={main_wide_camera} tfm_row0={np.round(model_transform_main[0], 4).tolist()}")
+                    f"v_horizon={v_horizon_main:.1f} wide={main_wide_camera} tfm_row0={np.round(model_transform_main[0], 4).tolist()}{auto}")
     return model_transform_main, model_transform_extra

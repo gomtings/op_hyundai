@@ -424,6 +424,7 @@ def main(demo=False):
       meta_extra = meta_main
 
     sm.update(0)
+    camera_offset_helper.step(sm, params)
     desire = DH.desire
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId

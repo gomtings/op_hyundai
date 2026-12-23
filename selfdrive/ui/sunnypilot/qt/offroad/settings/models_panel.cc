@@ -170,6 +170,12 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   });
   camera_offset_control->showDescription();
   list->addItem(camera_offset_control);
+
+  // Automatic camera offset: keeps the camera at a target lane position, target learned from steady driver torque
+  camera_offset_auto_control = new ParamControlSP("CameraOffsetAuto", tr("Auto Camera Offset"), "", "../assets/offroad/icon_shell.png");
+  camera_offset_auto_control->showDescription();
+  list->addItem(camera_offset_auto_control);
+  connect(camera_offset_auto_control, &ParamControlSP::toggleFlipped, this, &ModelsPanel::updateLabels);
 }
 
 QProgressBar* ModelsPanel::createProgressBar(QWidget *parent) {
@@ -499,6 +505,21 @@ void ModelsPanel::updateLabels() {
   {
     float value = QString::fromStdString(params.get("CameraOffset")).toFloat();
     camera_offset_control->setLabel(QString::number(value, 'f', 2) + " m");
+  }
+
+  {
+    QString auto_desc = tr("While steering on straight roads with both lane lines visible, slowly adjusts the camera offset to keep the car "
+                      "at its learned lane position. The position is learned from light, steady steering input by the driver. "
+                      "When off, the manual Camera Offset above is used.");
+    const std::string learned = params.get("CameraOffsetLearned");
+    const std::string target = params.get("CameraOffsetTarget");
+    if (!learned.empty()) {
+      auto_desc += "<br><br>" + tr("Learned offset: <b>%1 m</b>, camera target: <b>%2 m</b>")
+                             .arg(QString::number(QString::fromStdString(learned).toFloat(), 'f', 2),
+                                  QString::number(QString::fromStdString(target).toFloat(), 'f', 2));
+    }
+    camera_offset_auto_control->setDescription(auto_desc);
+    camera_offset_control->setEnabled(!params.getBool("CameraOffsetAuto"));
   }
 
   // Update lane turn desire label and visibility

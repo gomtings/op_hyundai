@@ -74,6 +74,7 @@ private:
   OptionControlSP *delay_control;
   OptionControlSP *delay_ratio_control;
   OptionControlSP *camera_offset_control;
+  ParamControlSP *camera_offset_auto_control;
   QProgressBar *supercomboProgressBar;
   QFrame *supercomboFrame;
   QProgressBar *navigationProgressBar;
