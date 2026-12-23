@@ -1,13 +1,17 @@
 """
 Automatic CameraOffset: keeps the car where the driver wants it in the lane.
 
-Two slow loops, both only on near-straight, engaged driving with two clear lane lines:
+Three slow loops, all only on near-straight driving with two clear lane lines and a finished calibration:
   1. position: the camera's position in the lane (y right = +) is measured from the model's own lane lines
      (model output is shifted by -offset, so camera position = model lane center seen from the car, minus offset).
      The offset is moved so that this position reaches `target`. No driver input is needed.
   2. target: `target` is where the camera must sit for the car body to be centered (the device mount offset).
      It is learned very slowly from the driver's steering torque: a steady push to the right means the driver
      wants the car further right. Without hands on the wheel the target stays where it is.
+  3. manual target: while the driver steers alone (lateral control off), where they hold the car IS the position
+     they want, so the target follows the measured camera position directly (a few minutes of averaging).
+     The offset does not move then: it has no effect on a car the driver steers.
+Loops 1 and 2 run only while lateral control is on, loop 3 only while it is off.
 
 Sign conventions (verified with the repo's warp, see CameraOffsetHelper): offset > 0 moves the car left,
 offset < 0 moves it right; the car follows about 0.6-0.7 of the offset.
@@ -30,6 +34,8 @@ MAX_OFFSET_RATE = 0.01  # m/s
 
 TORQUE_CLIP = 100.0     # driver torque units, larger pushes count as this much
 TARGET_GAIN = 1e-5      # m/s per torque unit: ~-20 average push moves the target 0.12 m in 10 min of valid driving
+MANUAL_TAU = 120.0      # s of valid manual driving for the target to move 63% of the way to the driver's position
+MANUAL_WARMUP = 10.0    # s of valid manual samples before the target may move (skips the moments after a disengage)
 
 
 class CameraOffsetAuto:
@@ -41,12 +47,13 @@ class CameraOffsetAuto:
     self.invalid_time = 0.0
     self.torque = 0.0       # filtered driver torque, for logging
     self.valid = False
+    self.manual = False     # mode of the last valid samples: True = driver steering alone
 
   def update(self, dt: float, applied_offset: float, left_y: float, right_y: float, left_prob: float, right_prob: float,
              v_ego: float, lat_active: bool, steering_angle: float, blinker: bool, lane_change: bool,
-             driver_torque: float, steering_pressed: bool) -> bool:
+             driver_torque: float, steering_pressed: bool, calibrated: bool = True) -> bool:
     width = right_y - left_y
-    self.valid = (lat_active and v_ego > MIN_SPEED and abs(steering_angle) < MAX_STEER_ANGLE and not blinker and
+    self.valid = (calibrated and v_ego > MIN_SPEED and abs(steering_angle) < MAX_STEER_ANGLE and not blinker and
                   not lane_change and min(left_prob, right_prob) > MIN_LANE_PROB and LANE_WIDTH[0] < width < LANE_WIDTH[1] and
                   np.isfinite(left_y) and np.isfinite(right_y) and 0.0 < dt < 0.5)
     if not self.valid:
@@ -55,6 +62,10 @@ class CameraOffsetAuto:
         self.valid_time = 0.0
       return False
     self.invalid_time = 0.0
+    manual = not lat_active
+    if manual != self.manual:  # a new mode starts its own warmup
+      self.manual = manual
+      self.valid_time = 0.0
 
     camera_position = -(left_y + right_y) / 2.0 - applied_offset
     if self.position is None or self.valid_time == 0.0:
@@ -62,6 +73,12 @@ class CameraOffsetAuto:
     else:
       self.position += (camera_position - self.position) * min(dt / POS_TAU, 1.0)
     self.valid_time += dt
+
+    # 3. manual driving: the driver's own position is the target; the offset stays put
+    if manual:
+      if self.valid_time >= MANUAL_WARMUP:
+        self.target = float(np.clip(self.target + (self.position - self.target) * min(dt / MANUAL_TAU, 1.0), -MAX_TARGET, MAX_TARGET))
+      return True
 
     # 2. target from the driver's steady steering torque (+ = left); hard overrides are skipped
     if not steering_pressed:

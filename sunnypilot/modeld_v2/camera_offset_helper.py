@@ -94,7 +94,7 @@ class CameraOffsetHelper:
 
   def step(self, sm, params):
     """Call every modeld frame (after sm.update). Runs the automatic offset when CameraOffsetAuto is on.
-    sm must hold carState and carControl; the model's own modelV2 is read here."""
+    sm must hold carState, carControl and liveCalibration; the model's own modelV2 is read here."""
     if self.auto is None:
       return
     if self._sm_model is None:
@@ -112,7 +112,8 @@ class CameraOffsetHelper:
       return
     self.auto.update(dt, self.actual_camera_offset, lines[1].y[0], lines[2].y[0], probs[1], probs[2],
                      cs.vEgo, sm['carControl'].latActive, cs.steeringAngleDeg, cs.leftBlinker or cs.rightBlinker,
-                     str(model.meta.laneChangeState) != 'off', cs.steeringTorque, cs.steeringPressed)
+                     str(model.meta.laneChangeState) != 'off', cs.steeringTorque, cs.steeringPressed,
+                     str(sm['liveCalibration'].calStatus) == 'calibrated')
     self.set_offset(self.auto.offset)
     self._save_auto(params)
 
@@ -138,7 +139,7 @@ class CameraOffsetHelper:
       if self.auto is not None:
         pos = f"{self.auto.position:.3f}" if self.auto.position is not None else "none"
         auto = (f" auto position={pos} target={self.auto.target:.3f} torque={self.auto.torque:.1f} "
-                f"valid={int(self.auto.valid)} valid_time={self.auto.valid_time:.0f}")
+                f"valid={int(self.auto.valid)} manual={int(self.auto.manual)} valid_time={self.auto.valid_time:.0f}")
       cloudlog.info(f"camera_offset param={self.camera_offset:.3f} actual={self.actual_camera_offset:.3f} height={height:.2f} "
                     f"v_horizon={v_horizon_main:.1f} wide={main_wide_camera} tfm_row0={np.round(model_transform_main[0], 4).tolist()}{auto}")
     return model_transform_main, model_transform_extra
