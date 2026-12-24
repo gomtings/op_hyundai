@@ -31,6 +31,8 @@ class TestCameraOffset:
       def __init__(self, v): self.v = v
       def get(self, key, return_default=False): return self.v
       def put(self, key, v): self.v = v
+      def get_bool(self, key): return False  # CameraOffsetAuto off
+      def remove(self, key): pass
 
     for stored, used in ((4.0, 0.0), (0.2, 0.2), (-0.35, -0.35), (-1.0, -1.0), (-35.0, 0.0), (float('nan'), 0.0), (None, 0.0)):
       params = Params(stored)
@@ -48,12 +50,12 @@ class TestCameraOffset:
 
     sm = MockStruct(
       deviceState=MockStruct(deviceType='mici'),
-      narrowRoadCameraState=MockStruct(sensor='os04c10'),
-      extrinsicsCalibration=MockStruct(rpyCalib=[0.0, 0.0, 0.0], height=[1.22])
+      roadCameraState=MockStruct(sensor='os04c10'),
+      liveCalibration=MockStruct(rpyCalib=[0.0, 0.0, 0.0], height=[1.22])
     )
 
-    intrinsics_main = self.dc.narrow_road.intrinsics
-    intrinsics_extra = self.dc.wide_road.intrinsics
+    intrinsics_main = self.dc.fcam.intrinsics
+    intrinsics_extra = self.dc.ecam.intrinsics
     device_from_calib_euler = np.array([0.0, 0.0, 0.0], dtype=np.float32)
     main_transform = get_warp_matrix(device_from_calib_euler, intrinsics_main, False).astype(np.float32)
     extra_transform = get_warp_matrix(device_from_calib_euler, intrinsics_extra, True).astype(np.float32)
@@ -64,7 +66,7 @@ class TestCameraOffset:
     np.testing.assert_almost_equal(self.camera_offset.actual_camera_offset, 0.038)
 
   def test_apply_camera_offset(self):
-    intrinsics = self.dc.narrow_road.intrinsics
+    intrinsics = self.dc.fcam.intrinsics
     v_horizon = CameraOffsetHelper.get_v_horizon(intrinsics, [])  # pitch = 0 fallback: v_horizon == cy
     transform = np.eye(3, dtype=np.float32)
     height = 1.22
@@ -78,12 +80,12 @@ class TestCameraOffset:
     np.testing.assert_array_almost_equal(result, expected_shear)
 
   def test_v_horizon_empty_rpy(self):
-    intrinsics = self.dc.narrow_road.intrinsics
+    intrinsics = self.dc.fcam.intrinsics
     v_horizon = CameraOffsetHelper.get_v_horizon(intrinsics, [])
     np.testing.assert_almost_equal(v_horizon, intrinsics[1, 2])
 
   def test_v_horizon_projection(self):
-    intrinsics = self.dc.narrow_road.intrinsics
+    intrinsics = self.dc.fcam.intrinsics
     f, cy = intrinsics[1, 1], intrinsics[1, 2]
 
     for pitch_deg in [6.0, -6.0, 0.0]:
@@ -101,12 +103,12 @@ class TestCameraOffset:
 
     sm = MockStruct(
       deviceState=MockStruct(deviceType='mici'),
-      narrowRoadCameraState=MockStruct(sensor='os04c10'),
-      extrinsicsCalibration=MockStruct(rpyCalib=[0.0, pitch, 0.0], height=[height])
+      roadCameraState=MockStruct(sensor='os04c10'),
+      liveCalibration=MockStruct(rpyCalib=[0.0, pitch, 0.0], height=[height])
     )
-    intrinsics_main = self.dc.narrow_road.intrinsics
-    intrinsics_extra = self.dc.wide_road.intrinsics
-    device_from_calib_euler = np.array(sm['extrinsicsCalibration'].rpyCalib, dtype=np.float32)
+    intrinsics_main = self.dc.fcam.intrinsics
+    intrinsics_extra = self.dc.ecam.intrinsics
+    device_from_calib_euler = np.array(sm['liveCalibration'].rpyCalib, dtype=np.float32)
     main_transform = get_warp_matrix(device_from_calib_euler, intrinsics_main, False).astype(np.float32)
     extra_transform = get_warp_matrix(device_from_calib_euler, intrinsics_extra, True).astype(np.float32)
 
