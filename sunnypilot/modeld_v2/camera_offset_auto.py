@@ -13,6 +13,10 @@ Three slow loops, all only on near-straight driving with two clear lane lines an
      The offset does not move then: it has no effect on a car the driver steers.
 Loops 1 and 2 run only while lateral control is on, loop 3 only while it is off.
 
+Outliers: a sample whose camera position or lane width jumps far from the recent values (lane line switching, a
+turn pocket opening at an intersection, a crosswalk) is skipped. If the jump lasts, the road really changed: the
+filters restart from the new values and the warmup runs again.
+
 Sign conventions (verified with the repo's warp, see CameraOffsetHelper): offset > 0 moves the car left,
 offset < 0 moves it right; the car follows about 0.6-0.7 of the offset.
 """
@@ -37,6 +41,10 @@ TARGET_GAIN = 1e-5      # m/s per torque unit: ~-20 average push moves the targe
 MANUAL_TAU = 120.0      # s of valid manual driving for the target to move 63% of the way to the driver's position
 MANUAL_WARMUP = 10.0    # s of valid manual samples before the target may move (skips the moments after a disengage)
 
+OUTLIER_POSITION = 0.35  # m away from the filtered camera position
+OUTLIER_WIDTH = 0.35     # m away from the filtered lane width
+OUTLIER_ACCEPT = 2.0     # s of net outliers (outlier time minus normal time) after which they are the new normal
+
 
 class CameraOffsetAuto:
   def __init__(self, offset: float, target: float):
@@ -48,6 +56,9 @@ class CameraOffsetAuto:
     self.torque = 0.0       # filtered driver torque, for logging
     self.valid = False
     self.manual = False     # mode of the last valid samples: True = driver steering alone
+    self.width = None       # filtered lane width, m
+    self.outlier_time = 0.0
+    self.outliers = 0       # skipped samples, for logging
 
   def update(self, dt: float, applied_offset: float, left_y: float, right_y: float, left_prob: float, right_prob: float,
              v_ego: float, lat_active: bool, steering_angle: float, blinker: bool, lane_change: bool,
@@ -69,9 +80,20 @@ class CameraOffsetAuto:
 
     camera_position = -(left_y + right_y) / 2.0 - applied_offset
     if self.position is None or self.valid_time == 0.0:
-      self.position = camera_position
+      self.position, self.width, self.outlier_time = camera_position, width, 0.0
+    elif abs(camera_position - self.position) > OUTLIER_POSITION or abs(width - self.width) > OUTLIER_WIDTH:
+      self.outlier_time += dt
+      if self.outlier_time < OUTLIER_ACCEPT:
+        self.outliers += 1
+        self.valid = False
+        return False
+      # the jump lasted: start over from here
+      self.position, self.width, self.outlier_time, self.valid_time = camera_position, width, 0.0, 0.0
     else:
+      # wind down instead of clearing: a stray sample that happens to match does not hide a lasting jump
+      self.outlier_time = max(self.outlier_time - dt, 0.0)
       self.position += (camera_position - self.position) * min(dt / POS_TAU, 1.0)
+      self.width += (width - self.width) * min(dt / POS_TAU, 1.0)
     self.valid_time += dt
 
     # 3. manual driving: the driver's own position is the target; the offset stays put

@@ -10,7 +10,6 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS, view_frame_f
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.sunnypilot.modeld_v2.camera_offset_helper import CameraOffsetHelper
-from openpilot.common.test import OpenpilotTestCase
 
 
 class MockStruct:
@@ -22,7 +21,7 @@ class MockStruct:
     return getattr(self, item)
 
 
-class TestCameraOffset(OpenpilotTestCase):
+class TestCameraOffset:
   def setup_method(self):
     self.camera_offset = CameraOffsetHelper()
     self.dc = DEVICE_CAMERAS[('mici', 'os04c10')]

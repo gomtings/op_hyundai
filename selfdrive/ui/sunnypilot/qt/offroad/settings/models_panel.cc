@@ -176,6 +176,19 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   camera_offset_auto_control->showDescription();
   list->addItem(camera_offset_auto_control);
   connect(camera_offset_auto_control, &ParamControlSP::toggleFlipped, this, &ModelsPanel::updateLabels);
+
+  // Forget what the automatic mode learned; it starts again from the manual offset (modeld notices the removal)
+  camera_offset_reset_btn = new ButtonControlSP(tr("Reset Learned Camera Offset"), tr("RESET"),
+                                                tr("Forget the learned offset and lane position. Auto Camera Offset starts again "
+                                                   "from the manual Camera Offset."), this);
+  connect(camera_offset_reset_btn, &ButtonControlSP::clicked, [=]() {
+    if (ConfirmationDialog::confirm(tr("Reset the learned camera offset?"), tr("Reset"), this)) {
+      params.remove("CameraOffsetLearned");
+      params.remove("CameraOffsetTarget");
+      updateLabels();
+    }
+  });
+  list->addItem(camera_offset_reset_btn);
 }
 
 QProgressBar* ModelsPanel::createProgressBar(QWidget *parent) {
@@ -520,6 +533,7 @@ void ModelsPanel::updateLabels() {
     }
     camera_offset_auto_control->setDescription(auto_desc);
     camera_offset_control->setEnabled(!params.getBool("CameraOffsetAuto"));
+    camera_offset_reset_btn->setEnabled(!learned.empty());
   }
 
   // Update lane turn desire label and visibility

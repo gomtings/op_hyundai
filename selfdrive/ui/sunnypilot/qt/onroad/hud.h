@@ -25,6 +25,11 @@ private:
   int drawRightDevUIElement(QPainter &p, int x, int y, const QString &value, const QString &label, const QString &units, QColor &color);
   int drawBottomDevUIElement(QPainter &p, int x, int y, const QString &value, const QString &label, const QString &units, QColor &color);
   void drawBottomDevUI(QPainter &p, int x, int y);
+  void drawCameraOffset(QPainter &p);
+
+  int camera_offset_frame = 0;
+  QString camera_offset_value;  // applied automatic offset, empty when the automatic mode is off
+  QString camera_offset_state;  // learn, manual or hold
 
   bool lead_status;
   float lead_d_rel;

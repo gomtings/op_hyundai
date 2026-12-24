@@ -27,6 +27,9 @@ class CameraOffsetHelper:
     self._last_model_t = 0.0
     self._last_save = 0.0
     self._saved = (None, None)
+    self._learned_written = False  # True once this process stored CameraOffsetLearned (its removal then means a reset)
+    self._last_status = 0.0
+    self._status = None
 
   @staticmethod
   def get_v_horizon(intrinsics, rpy_calib):
@@ -63,17 +66,24 @@ class CameraOffsetHelper:
       params.put("CameraOffset", offset)
 
     if params.get_bool("CameraOffsetAuto"):
+      if self.auto is not None and self._learned_written and params.get("CameraOffsetLearned") is None:
+        # "Reset learned offset" in the settings removed the stored values: start over from the manual offset
+        cloudlog.info("camera_offset auto reset by the user")
+        self.auto, self._learned_written = None, False
       if self.auto is None:
         # continue from the last learned offset, else from the manual one
         learned = self._finite(params.get("CameraOffsetLearned"), offset)
         target = self._finite(params.get("CameraOffsetTarget", return_default=True), 0.2)
         self.auto = CameraOffsetAuto(learned, target)
         self._saved = (self.auto.offset, self.auto.target)
+        self._learned_written = params.get("CameraOffsetLearned") is not None
         cloudlog.info(f"camera_offset auto on: start offset={self.auto.offset:.3f} target={self.auto.target:.3f}")
       offset = self.auto.offset
     elif self.auto is not None:
       self._save_auto(params, force=True)
       self.auto = None
+      params.remove("CameraOffsetStatus")
+      self._status = None
       cloudlog.info("camera_offset auto off")
 
     self.set_offset(offset)
@@ -87,10 +97,26 @@ class CameraOffsetHelper:
       return
     self._last_save = now
     state = (round(self.auto.offset, 3), round(self.auto.target, 3))
+    if self._learned_written and params.get("CameraOffsetLearned") is None:
+      return  # the user reset the learned values; load_offset starts over, do not write the old ones back
     if force or state != self._saved:
       params.put("CameraOffsetLearned", state[0])
       params.put("CameraOffsetTarget", state[1])
       self._saved = state
+      self._learned_written = True
+
+  def _put_status(self, params):
+    """Applied offset and what the automatic mode is doing, for the onroad screen: "<offset>|<learn|manual|hold>".
+    Written only when it changes, at most every 2 s."""
+    now = time.monotonic()
+    if self.auto is None or now - self._last_status < 2.0:
+      return
+    state = "manual" if self.auto.valid and self.auto.manual else "learn" if self.auto.valid else "hold"
+    status = f"{self.auto.offset:.2f}|{state}"
+    if status != self._status:
+      params.put("CameraOffsetStatus", status)
+      self._status = status
+      self._last_status = now
 
   def step(self, sm, params):
     """Call every modeld frame (after sm.update). Runs the automatic offset when CameraOffsetAuto is on.
@@ -116,6 +142,7 @@ class CameraOffsetHelper:
                      str(sm['liveCalibration'].calStatus) == 'calibrated')
     self.set_offset(self.auto.offset)
     self._save_auto(params)
+    self._put_status(params)
 
   def update(self, model_transform_main, model_transform_extra, sm, main_wide_camera, intrinsics_extra=None):
     self.actual_camera_offset = (0.9 * self.actual_camera_offset) + (0.1 * self.camera_offset)
@@ -139,7 +166,8 @@ class CameraOffsetHelper:
       if self.auto is not None:
         pos = f"{self.auto.position:.3f}" if self.auto.position is not None else "none"
         auto = (f" auto position={pos} target={self.auto.target:.3f} torque={self.auto.torque:.1f} "
-                f"valid={int(self.auto.valid)} manual={int(self.auto.manual)} valid_time={self.auto.valid_time:.0f}")
+                f"valid={int(self.auto.valid)} manual={int(self.auto.manual)} valid_time={self.auto.valid_time:.0f} "
+                f"outliers={self.auto.outliers}")
       cloudlog.info(f"camera_offset param={self.camera_offset:.3f} actual={self.actual_camera_offset:.3f} height={height:.2f} "
                     f"v_horizon={v_horizon_main:.1f} wide={main_wide_camera} tfm_row0={np.round(model_transform_main[0], 4).tolist()}{auto}")
     return model_transform_main, model_transform_extra

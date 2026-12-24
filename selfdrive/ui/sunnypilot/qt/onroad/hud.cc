@@ -72,6 +72,14 @@ void HudRendererSP::updateState(const UIState &s) {
   bearingAccuracyDeg = gpsLocation.getBearingAccuracyDeg();
   bearingDeg = gpsLocation.getBearingDeg();
   torquedUseParams = ltp.getUseParams();
+  // automatic camera offset status written by modeld ("<offset>|<learn|manual|hold>"), read about once a second
+  if (camera_offset_frame++ % UI_FREQ == 0) {
+    const QStringList status = params.getBool("CameraOffsetAuto") ? QString::fromStdString(params.get("CameraOffsetStatus")).split('|')
+                                                                  : QStringList();
+    camera_offset_value = status.size() == 2 ? status[0] : "";
+    camera_offset_state = status.size() == 2 ? status[1] : "";
+  }
+
   latAccelFactorFiltered = ltp.getLatAccelFactorFiltered();
   frictionCoefficientFiltered = ltp.getFrictionCoefficientFiltered();
   liveValid = ltp.getLiveValid();
@@ -89,12 +97,34 @@ void HudRendererSP::draw(QPainter &p, const QRect &surface_rect) {
       drawBottomDevUI(p, rect_bottom.left(), rect_bottom.center().y());
     }
 
+    drawCameraOffset(p);
+
     // Right Dev UI
     if (devUiInfo != 0) {
       QRect rect_right(surface_rect.right() - (UI_BORDER_SIZE * 2), UI_BORDER_SIZE * 1.5, 184, 170);
       drawRightDevUI(p, surface_rect.right() - 184 - UI_BORDER_SIZE * 2, UI_BORDER_SIZE * 2 + rect_right.height());
     }
   }
+}
+
+void HudRendererSP::drawCameraOffset(QPainter &p) {
+  if (camera_offset_value.isEmpty()) return;
+  // below the max speed box: "CAM -0.35 m" and a dot, green = learning, blue = learning from manual driving, grey = holding
+  const QString text = "CAM " + camera_offset_value + " m";
+  p.save();
+  p.setFont(InterFont(36, QFont::Bold));
+  const QRect text_rect = p.fontMetrics().boundingRect(text);
+  const QRect box(60, 270, text_rect.width() + 80, 60);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0, 0, 0, 120));
+  p.drawRoundedRect(box, 20, 20);
+  const QColor dot = camera_offset_state == "learn" ? QColor(0x17, 0xc4, 0x4d) :
+                     camera_offset_state == "manual" ? QColor(0x3b, 0x8e, 0xea) : QColor(150, 150, 150);
+  p.setBrush(dot);
+  p.drawEllipse(QPoint(box.left() + 30, box.center().y()), 10, 10);
+  p.setPen(QColor(255, 255, 255, 220));
+  p.drawText(box.adjusted(52, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, text);
+  p.restore();
 }
 
 void HudRendererSP::drawText(QPainter &p, int x, int y, const QString &text, QColor color) {
