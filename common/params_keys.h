@@ -177,6 +177,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CameraOffset", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
     {"CameraOffsetAuto", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"CameraOffsetLearned", {PERSISTENT | BACKUP, FLOAT}},
+    {"CameraOffsetLearnedHigh", {PERSISTENT | BACKUP, FLOAT}},
     {"CameraOffsetStatus", {CLEAR_ON_MANAGER_START, STRING}},
     {"CameraOffsetTarget", {PERSISTENT | BACKUP, FLOAT, "0.2"}},
     {"PlanplusControl", {PERSISTENT | BACKUP, FLOAT, "1.0"}},

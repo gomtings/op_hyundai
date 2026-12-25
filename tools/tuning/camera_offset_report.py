@@ -67,9 +67,10 @@ class Replay:
       except (KeyError, ValueError):
         return fallback
     manual = num("CameraOffset", 0.0)
-    self.auto = CameraOffsetAuto(num("CameraOffsetLearned", manual), num("CameraOffsetTarget", 0.2))
+    learned = num("CameraOffsetLearned", manual)
+    self.auto = CameraOffsetAuto(learned, num("CameraOffsetTarget", 0.2), num("CameraOffsetLearnedHigh", learned))
     self.applied = self.auto.offset
-    self.start = (self.auto.offset, self.auto.target)
+    self.start = (*self.auto.offsets, self.auto.target)
     self.auto_on = params.get("CameraOffsetAuto", b"0") == b"1"
 
   def frames(self):
@@ -127,7 +128,11 @@ def med(x, fmt="+.2f"):
 def cmd_log(args):
   rows = []
   for path in glob.glob(os.path.join(SWAGLOG, "swaglog.*")):
-    with open(path, errors="ignore") as f:
+    try:
+      f = open(path, errors="ignore")
+    except FileNotFoundError:  # swaglog rotated it away while we were reading (onroad)
+      continue
+    with f:
       for line in f:
         if "camera_offset" not in line:
           continue
@@ -169,13 +174,14 @@ def cmd_segments(args):
       st["tq"].append(s["torque"])
     st["end"] = (s["offset"], s["target"])
   if r.auto is not None:
-    print(f"start: offset {r.start[0]:+.3f} target {r.start[1]:.3f}")
+    print(f"start: city {r.start[0]:+.3f} highway {r.start[1]:+.3f} target {r.start[2]:.3f}")
   for seg, st in sorted(stats.items()):
     print(f"seg {seg:>2} v={np.median(st['v']) * 3.6:5.1f}km/h lat={st['lat'] / st['n']:4.0%} learn={st['ok'] / 20:5.1f}s "
           f"(manual {st['manual'] / 20:4.1f}s) weak lines={st['weak'] / 20:4.0f}s uncal={st['uncal'] / 20:3.0f}s "
           f"camera={med(st['cam'])} torque={med(st['tq'], '+.0f')} -> offset={st['end'][0]:+.3f} target={st['end'][1]:.3f}")
   if r.auto is not None:
-    print(f"end: offset {r.auto.offset:+.3f} target {r.auto.target:.3f} outliers skipped {r.auto.outliers}"
+    print(f"end: city {r.auto.offsets[0]:+.3f} highway {r.auto.offsets[1]:+.3f} target {r.auto.target:.3f} "
+          f"outliers skipped {r.auto.outliers}"
           + ("" if r.auto_on else "  (auto mode was OFF on this route: replay only)"))
 
 

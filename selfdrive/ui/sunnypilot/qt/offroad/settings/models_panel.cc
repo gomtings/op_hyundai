@@ -184,6 +184,7 @@ ModelsPanel::ModelsPanel(QWidget *parent) : QWidget(parent) {
   connect(camera_offset_reset_btn, &ButtonControlSP::clicked, [=]() {
     if (ConfirmationDialog::confirm(tr("Reset the learned camera offset?"), tr("Reset"), this)) {
       params.remove("CameraOffsetLearned");
+      params.remove("CameraOffsetLearnedHigh");
       params.remove("CameraOffsetTarget");
       updateLabels();
     }
@@ -522,13 +523,17 @@ void ModelsPanel::updateLabels() {
 
   {
     QString auto_desc = tr("While steering on straight roads with both lane lines visible, slowly adjusts the camera offset to keep the car "
-                      "at its learned lane position. The position is learned from light, steady steering input by the driver. "
+                      "at its learned lane position, with separate offsets for city and highway speeds. The position is learned from "
+                      "a clear, steady push on the wheel and from driving by hand. "
                       "When off, the manual Camera Offset above is used.");
     const std::string learned = params.get("CameraOffsetLearned");
     const std::string target = params.get("CameraOffsetTarget");
+    std::string learned_high = params.get("CameraOffsetLearnedHigh");
+    if (learned_high.empty()) learned_high = learned;
     if (!learned.empty()) {
-      auto_desc += "<br><br>" + tr("Learned offset: <b>%1 m</b>, camera target: <b>%2 m</b>")
+      auto_desc += "<br><br>" + tr("Learned offset: city <b>%1 m</b>, highway <b>%2 m</b>, camera target: <b>%3 m</b>")
                              .arg(QString::number(QString::fromStdString(learned).toFloat(), 'f', 2),
+                                  QString::number(QString::fromStdString(learned_high).toFloat(), 'f', 2),
                                   QString::number(QString::fromStdString(target).toFloat(), 'f', 2));
     }
     camera_offset_auto_control->setDescription(auto_desc);

@@ -73,11 +73,13 @@ class CameraOffsetHelper:
       if self.auto is None:
         # continue from the last learned offset, else from the manual one
         learned = self._finite(params.get("CameraOffsetLearned"), offset)
+        learned_high = self._finite(params.get("CameraOffsetLearnedHigh"), learned)
         target = self._finite(params.get("CameraOffsetTarget", return_default=True), 0.2)
-        self.auto = CameraOffsetAuto(learned, target)
-        self._saved = (self.auto.offset, self.auto.target)
+        self.auto = CameraOffsetAuto(learned, target, learned_high)
+        self._saved = (*self.auto.offsets, self.auto.target)
         self._learned_written = params.get("CameraOffsetLearned") is not None
-        cloudlog.info(f"camera_offset auto on: start offset={self.auto.offset:.3f} target={self.auto.target:.3f}")
+        cloudlog.info(f"camera_offset auto on: start offset={self.auto.offsets[0]:.3f} high={self.auto.offsets[1]:.3f} "
+                      f"target={self.auto.target:.3f}")
       offset = self.auto.offset
     elif self.auto is not None:
       self._save_auto(params, force=True)
@@ -96,12 +98,13 @@ class CameraOffsetHelper:
     if self.auto is None or (not force and now - self._last_save < 10.0):
       return
     self._last_save = now
-    state = (round(self.auto.offset, 3), round(self.auto.target, 3))
+    state = (round(self.auto.offsets[0], 3), round(self.auto.offsets[1], 3), round(self.auto.target, 3))
     if self._learned_written and params.get("CameraOffsetLearned") is None:
       return  # the user reset the learned values; load_offset starts over, do not write the old ones back
     if force or state != self._saved:
-      params.put("CameraOffsetLearned", state[0])
-      params.put("CameraOffsetTarget", state[1])
+      params.put("CameraOffsetLearned", state[0])  # city
+      params.put("CameraOffsetLearnedHigh", state[1])
+      params.put("CameraOffsetTarget", state[2])
       self._saved = state
       self._learned_written = True
 
@@ -167,7 +170,8 @@ class CameraOffsetHelper:
         pos = f"{self.auto.position:.3f}" if self.auto.position is not None else "none"
         auto = (f" auto position={pos} target={self.auto.target:.3f} torque={self.auto.torque:.1f} "
                 f"valid={int(self.auto.valid)} manual={int(self.auto.manual)} valid_time={self.auto.valid_time:.0f} "
-                f"outliers={self.auto.outliers}")
+                f"outliers={self.auto.outliers} city={self.auto.offsets[0]:.3f} highway={self.auto.offsets[1]:.3f} "
+                f"v={self.auto.v_ego * 3.6:.0f} torque_shift={self.auto.torque_shift:.3f}")
       cloudlog.info(f"camera_offset param={self.camera_offset:.3f} actual={self.actual_camera_offset:.3f} height={height:.2f} "
                     f"v_horizon={v_horizon_main:.1f} wide={main_wide_camera} tfm_row0={np.round(model_transform_main[0], 4).tolist()}{auto}")
     return model_transform_main, model_transform_extra
