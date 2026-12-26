@@ -16,6 +16,8 @@ from openpilot.sunnypilot.modeld_v2.camera_offset_auto import CameraOffsetAuto
 MAX_CAMERA_OFFSET = 1.0  # m, the settings' range (upstream: 0.35; widened here to test large mount offsets)
 
 
+# All writes use put_nonblocking: this runs inside modeld's frame loop, and a blocking put (write + fsync) that stalls
+# 100 ms or more drops a camera frame, which marks cameraOdometry invalid and shows "locationd Temporary Error".
 class CameraOffsetHelper:
   def __init__(self):
     self.camera_offset = 0.0
@@ -63,7 +65,7 @@ class CameraOffsetHelper:
     offset = params.get("CameraOffset", return_default=True)
     if offset is None or not np.isfinite(offset) or abs(offset) > MAX_CAMERA_OFFSET + 1e-6:  # older sunnypilot stored whole centimeters
       offset = 0.0
-      params.put("CameraOffset", offset)
+      params.put_nonblocking("CameraOffset", offset)
 
     if params.get_bool("CameraOffsetAuto"):
       if self.auto is not None and self._learned_written and params.get("CameraOffsetLearned") is None:
@@ -102,9 +104,9 @@ class CameraOffsetHelper:
     if self._learned_written and params.get("CameraOffsetLearned") is None:
       return  # the user reset the learned values; load_offset starts over, do not write the old ones back
     if force or state != self._saved:
-      params.put("CameraOffsetLearned", state[0])  # city
-      params.put("CameraOffsetLearnedHigh", state[1])
-      params.put("CameraOffsetTarget", state[2])
+      params.put_nonblocking("CameraOffsetLearned", state[0])  # city
+      params.put_nonblocking("CameraOffsetLearnedHigh", state[1])
+      params.put_nonblocking("CameraOffsetTarget", state[2])
       self._saved = state
       self._learned_written = True
 
@@ -117,7 +119,7 @@ class CameraOffsetHelper:
     state = "manual" if self.auto.valid and self.auto.manual else "learn" if self.auto.valid else "hold"
     status = f"{self.auto.offset:.2f}|{state}"
     if status != self._status:
-      params.put("CameraOffsetStatus", status)
+      params.put_nonblocking("CameraOffsetStatus", status)
       self._status = status
       self._last_status = now
 

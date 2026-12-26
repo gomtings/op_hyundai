@@ -31,6 +31,7 @@ class TestCameraOffset:
       def __init__(self, v): self.v = v
       def get(self, key, return_default=False): return self.v
       def put(self, key, v): self.v = v
+      put_nonblocking = put
       def get_bool(self, key): return False  # CameraOffsetAuto off
       def remove(self, key): pass
 
